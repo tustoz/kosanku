@@ -1,0 +1,30 @@
+class RouteNames {
+  static const String login = '/login';
+  static const String forgotPassword = '/forgot-password';
+  static const String home = '/home';
+  static const String dashboard = '/home/dashboard';
+  static const String properties = '/home/properties';
+  static const String propertyDetail = '/home/properties/:id';
+  static const String propertyForm = '/home/properties/new';
+  static const String rooms = '/home/properties/:propertyId/rooms';
+  static const String roomDetail = '/home/properties/:propertyId/rooms/:id';
+  static const String roomForm = '/home/properties/:propertyId/rooms/new';
+  static const String tenants = '/home/tenants';
+  static const String tenantDetail = '/home/tenants/:id';
+  static const String checkin = '/home/tenants/checkin';
+  static const String checkout = '/home/tenants/:id/checkout';
+  static const String invoices = '/home/invoices';
+  static const String invoiceDetail = '/home/invoices/:id';
+  static const String paymentQris = '/home/invoices/:id/pay';
+  static const String expenses = '/home/expenses';
+  static const String expenseForm = '/home/expenses/new';
+  static const String reports = '/home/reports';
+  static const String notifications = '/home/notifications';
+  static const String packages = '/home/packages';
+  static const String packageForm = '/home/packages/new';
+  static const String visitors = '/home/visitors';
+  static const String visitorForm = '/home/visitors/new';
+  static const String subscription = '/home/subscription';
+  static const String profile = '/home/profile';
+  static const String reviewForm = '/home/reviews/new';
+}

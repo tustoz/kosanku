@@ -1,0 +1,108 @@
+{
+  "auth": {
+    "login_success": "Login successful.",
+    "logout_success": "Logged out successfully.",
+    "account_not_found": "Account not found.",
+    "account_inactive": "Account is not yet activated. Contact your administrator.",
+    "account_suspended": "Your account is suspended. Contact Aplika Bisnis.",
+    "invalid_credentials": "Invalid email or password.",
+    "token_expired": "Token expired. Please refresh your token.",
+    "token_invalid": "Invalid token.",
+    "token_reuse": "Session is invalid. Please log in again.",
+    "password_reset_sent": "If the email is registered, a reset link has been sent.",
+    "password_reset_success": "Password changed successfully. Please log in again.",
+    "password_reset_token_invalid": "Reset link is invalid or has expired."
+  },
+  "user": {
+    "owner_created": "Owner account created successfully.",
+    "security_created": "Security account created successfully.",
+    "user_updated": "Data updated successfully.",
+    "user_deleted": "Account deleted successfully.",
+    "user_suspended": "Account suspended successfully.",
+    "user_activated": "Account activated successfully.",
+    "permission_updated": "Permissions updated successfully.",
+    "email_exists": "Email is already registered. Use a different email."
+  },
+  "property": {
+    "created": "Property created successfully.",
+    "updated": "Property updated successfully.",
+    "deleted": "Property deleted successfully.",
+    "not_found": "Property not found.",
+    "photo_uploaded": "Photo uploaded successfully.",
+    "photo_deleted": "Photo deleted successfully.",
+    "photo_limit": "Maximum 10 photos per property.",
+    "settings_updated": "Property settings updated successfully."
+  },
+  "room": {
+    "created": "Room created successfully.",
+    "updated": "Room updated successfully.",
+    "deleted": "Room deleted successfully.",
+    "not_found": "Room not found.",
+    "room_full": "Room is full.",
+    "photo_uploaded": "Room photo uploaded successfully.",
+    "photo_limit": "Maximum 5 photos per room."
+  },
+  "tenant": {
+    "created": "Tenant added successfully.",
+    "updated": "Tenant data updated successfully.",
+    "deleted": "Tenant deleted successfully.",
+    "not_found": "Tenant not found.",
+    "checkin_success": "Check-in processed successfully.",
+    "checkout_success": "Check-out processed successfully.",
+    "blacklisted_warning": "Warning: This tenant has been previously blacklisted.",
+    "blacklist_success": "Tenant blacklisted successfully.",
+    "blacklist_removed": "Tenant removed from blacklist."
+  },
+  "payment": {
+    "invoice_generated": "Invoice created successfully.",
+    "invoice_cancelled": "Invoice cancelled successfully.",
+    "payment_initiated": "QRIS payment initiated successfully.",
+    "payment_confirmed": "Payment confirmed successfully.",
+    "invoice_not_found": "Invoice not found.",
+    "invoice_already_paid": "Invoice is already paid.",
+    "deposit_recorded": "Deposit recorded successfully.",
+    "deposit_returned": "Deposit returned successfully."
+  },
+  "expense": {
+    "category_created": "Expense category created successfully.",
+    "category_updated": "Category updated successfully.",
+    "category_deleted": "Category deleted successfully.",
+    "created": "Expense recorded successfully.",
+    "updated": "Expense updated successfully.",
+    "deleted": "Expense deleted successfully."
+  },
+  "notification": {
+    "broadcast_sent": "Broadcast sent successfully.",
+    "marked_read": "Notification marked as read.",
+    "all_marked_read": "All notifications marked as read."
+  },
+  "package": {
+    "created": "Package recorded successfully.",
+    "updated": "Package status updated successfully.",
+    "picked_up": "Package marked as picked up.",
+    "not_found": "Package not found."
+  },
+  "visitor": {
+    "created": "Visitor recorded successfully.",
+    "checked_out": "Visitor check-out time recorded.",
+    "deleted": "Visitor log deleted successfully."
+  },
+  "subscription": {
+    "plan_created": "Plan created successfully.",
+    "plan_updated": "Plan updated successfully.",
+    "payment_initiated": "Subscription payment initiated successfully.",
+    "owner_suspended": "Owner suspended successfully.",
+    "owner_activated": "Owner activated successfully."
+  },
+  "review": {
+    "created": "Review submitted successfully. Thank you!",
+    "deleted": "Review deleted successfully.",
+    "visibility_updated": "Review visibility updated."
+  },
+  "general": {
+    "forbidden": "You do not have permission to perform this action.",
+    "not_found": "Data not found.",
+    "server_error": "An internal server error occurred. Please try again later.",
+    "validation_error": "Validation failed. Please check your input."
+  }
+}

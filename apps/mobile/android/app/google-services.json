@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "917953892195",
+    "project_id": "kosanku-7e9f6",
+    "storage_bucket": "kosanku-7e9f6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:917953892195:android:ec5d99e67d43087a06cd56",
+        "android_client_info": {
+          "package_name": "com.aplika.kosanku"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDKcKeqCtZkqEmsKqnOpqDF--AtcbhOLSA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

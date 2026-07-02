@@ -1,0 +1,4515 @@
+openapi: 3.0.3
+info:
+  title: Kosanku API
+  description: |
+    REST API for Kosanku — a multi-tenant kost (boarding house) management SaaS platform.
+
+    ## Authentication
+    Most endpoints require a JWT **Bearer token** obtained from `POST /auth/login`.
+    Include it in every request:
+    ```
+    Authorization: Bearer <access_token>
+    ```
+    Use `POST /auth/refresh` to renew an expired access token.
+
+    ## Roles
+    | Role | Description |
+    |------|-------------|
+    | `super_admin` | Platform administrator — full access |
+    | `owner` | Kost owner — manages own properties |
+    | `security` | Security guard — limited property access |
+    | `tenant` | Tenant/resident — self-service access |
+
+    ## Permissions
+    Fine-grained access is controlled by permission keys (e.g. `property:create`, `tenant:checkout`).
+    Each role starts with a default set that can be customised via the Permissions API.
+
+    ## Pagination
+    All list endpoints accept `page` and `limit` query params and return a `meta` object:
+    ```json
+    { "page": 1, "limit": 10, "total": 150, "total_pages": 15 }
+    ```
+
+    ## Soft Deletes
+    Records are never permanently removed. Deleted items have `is_deleted: true` and are
+    excluded from all standard queries.
+
+    ## Dates
+    All date/time values use ISO 8601 format (`2024-01-15T10:30:00Z`).
+  version: 1.0.0
+  contact:
+    name: EASYSTACK
+    email: maxiksma@gmail.com
+
+servers:
+  - url: /api/v1
+    description: Current server
+
+tags:
+  - name: Auth
+    description: Authentication and session management
+  - name: Users
+    description: User management (owners, securities, self)
+  - name: Permissions
+    description: Fine-grained permission management
+  - name: Properties
+    description: Kost property management
+  - name: Rooms
+    description: Room management within a property
+  - name: Tenants
+    description: Tenant check-in, check-out, and profile management
+  - name: Payments
+    description: Invoices, QRIS, manual payments, and deposits
+  - name: Expenses
+    description: Property operational expense tracking
+  - name: Subscriptions
+    description: SaaS subscription plans and billing
+  - name: Notifications
+    description: In-app notifications and broadcast messages
+  - name: Packages
+    description: Package/parcel arrival tracking
+  - name: Visitors
+    description: Visitor log management
+  - name: Reports
+    description: Financial and occupancy reports
+  - name: Reviews
+    description: Tenant room reviews
+  - name: Blacklists
+    description: Tenant blacklist management
+  - name: Dashboard
+    description: Dashboard summary data
+  - name: Audit Logs
+    description: System audit trail
+
+# ─────────────────────────────────────────────
+# SECURITY
+# ─────────────────────────────────────────────
+security:
+  - BearerAuth: []
+
+# ─────────────────────────────────────────────
+# COMPONENTS
+# ─────────────────────────────────────────────
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT access token from POST /auth/login
+
+  # ── Parameters ──────────────────────────────
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    LimitParam:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+    SearchParam:
+      name: search
+      in: query
+      schema:
+        type: string
+    SortParam:
+      name: sort
+      in: query
+      description: "Field and direction (e.g. `created_at:desc`)"
+      schema:
+        type: string
+    PropertyIdFilter:
+      name: property_id
+      in: query
+      schema:
+        type: string
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    PropertyIdPath:
+      name: propertyId
+      in: path
+      required: true
+      schema:
+        type: string
+
+  # ── Shared Responses ────────────────────────
+  responses:
+    Unauthorized:
+      description: Missing or invalid JWT token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: UNAUTHORIZED
+              message: Token tidak ditemukan atau tidak valid.
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: FORBIDDEN
+              message: Anda tidak memiliki izin untuk mengakses resource ini.
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: NOT_FOUND
+              message: Resource tidak ditemukan.
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: '"email" must be a valid email'
+
+  # ── Schemas ─────────────────────────────────
+  schemas:
+
+    # ─ Primitives & Shared ─
+    ObjectId:
+      type: string
+      pattern: '^[a-f\d]{24}$'
+      example: '665f1a2b3c4d5e6f7a8b9c0d'
+
+    PaginationMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 10
+        total:
+          type: integer
+          example: 150
+        total_pages:
+          type: integer
+          example: 15
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+
+    Address:
+      type: object
+      properties:
+        street:
+          type: string
+          example: Jl. Merdeka No. 10
+        city:
+          type: string
+          example: Bandung
+        province:
+          type: string
+          example: Jawa Barat
+        postal_code:
+          type: string
+          example: '40111'
+        latitude:
+          type: number
+          format: float
+          example: -6.9175
+        longitude:
+          type: number
+          format: float
+          example: 107.6191
+
+    # ─ User ─
+    User:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        full_name:
+          type: string
+          example: Budi Santoso
+        email:
+          type: string
+          format: email
+          example: budi@example.com
+        phone:
+          type: string
+          example: '+6281234567890'
+        role:
+          type: string
+          enum: [super_admin, owner, security, tenant]
+        avatar_url:
+          type: string
+          format: uri
+          nullable: true
+        language_preference:
+          type: string
+          enum: [id, en]
+          default: id
+        is_active:
+          type: boolean
+        is_suspended:
+          type: boolean
+        suspension_reason:
+          type: string
+          nullable: true
+        last_login_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    UserWithPermissions:
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - type: object
+          properties:
+            permissions:
+              type: array
+              items:
+                type: string
+              example: ['property:read_own', 'tenant:create']
+
+    # ─ Property ─
+    Property:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        owner_id:
+          $ref: '#/components/schemas/ObjectId'
+        name:
+          type: string
+          example: Kost Melati
+        slug:
+          type: string
+          example: kost-melati
+        address:
+          $ref: '#/components/schemas/Address'
+        description:
+          type: string
+          nullable: true
+        total_rooms:
+          type: integer
+          example: 20
+        cover_photo_url:
+          type: string
+          format: uri
+          nullable: true
+        facilities:
+          type: array
+          items:
+            type: string
+          example: [WiFi, AC, Parkir]
+        timezone:
+          type: string
+          example: Asia/Jakarta
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    PropertySettings:
+      type: object
+      properties:
+        property_id:
+          $ref: '#/components/schemas/ObjectId'
+        feature_blacklist_enabled:
+          type: boolean
+        feature_deposit_enabled:
+          type: boolean
+        feature_review_enabled:
+          type: boolean
+        feature_package_enabled:
+          type: boolean
+        feature_visitor_log_enabled:
+          type: boolean
+        photo_id_required:
+          type: boolean
+        tenant_photo_required:
+          type: boolean
+        invoice_reminder_days_before:
+          type: integer
+          example: 3
+        late_payment_grace_period_days:
+          type: integer
+          example: 0
+        whatsapp_notification_enabled:
+          type: boolean
+        fcm_notification_enabled:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+
+    Photo:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        url:
+          type: string
+          format: uri
+        file_id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    # ─ Room ─
+    Room:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        property_id:
+          $ref: '#/components/schemas/ObjectId'
+        owner_id:
+          $ref: '#/components/schemas/ObjectId'
+        room_number:
+          type: string
+          example: A-101
+        floor:
+          type: string
+          nullable: true
+          example: '1'
+        capacity:
+          type: integer
+          example: 1
+        is_sharing:
+          type: boolean
+        current_occupants:
+          type: integer
+        status:
+          type: string
+          enum: [available, occupied, full, maintenance]
+        price:
+          type: number
+          example: 800000
+        price_sharing:
+          type: number
+          nullable: true
+          example: 600000
+        payment_scheme:
+          type: string
+          enum: [daily, weekly, monthly, yearly]
+        facilities:
+          type: array
+          items:
+            type: string
+          example: [AC, Kamar Mandi Dalam]
+        description:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    # ─ Tenant ─
+    Tenant:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        owner_id:
+          $ref: '#/components/schemas/ObjectId'
+        property_id:
+          $ref: '#/components/schemas/ObjectId'
+        room_id:
+          $ref: '#/components/schemas/ObjectId'
+        full_name:
+          type: string
+          example: Dewi Rahayu
+        nik:
+          type: string
+          minLength: 16
+          maxLength: 16
+          example: '3273012345678901'
+        address_ktp:
+          type: string
+          example: Jl. Kemanggisan No. 5, Jakarta Barat
+        phone:
+          type: string
+          example: '+6281234567890'
+        email:
+          type: string
+          format: email
+          nullable: true
+        emergency_contact_name:
+          type: string
+        emergency_contact_relation:
+          type: string
+        emergency_contact_phone:
+          type: string
+        status:
+          type: string
+          enum: [active, checked_out, blacklisted]
+        checkin_date:
+          type: string
+          format: date
+        checkout_date:
+          type: string
+          format: date
+          nullable: true
+        is_blacklisted:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    # ─ Invoice ─
+    Invoice:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        invoice_number:
+          type: string
+          example: INV-20240115-0001
+        tenant_id:
+          $ref: '#/components/schemas/ObjectId'
+        room_id:
+          $ref: '#/components/schemas/ObjectId'
+        property_id:
+          $ref: '#/components/schemas/ObjectId'
+        owner_id:
+          $ref: '#/components/schemas/ObjectId'
+        period_start:
+          type: string
+          format: date
+        period_end:
+          type: string
+          format: date
+        due_date:
+          type: string
+          format: date
+        amount:
+          type: number
+          example: 800000
+        status:
+          type: string
+          enum: [draft, sent, paid, overdue, cancelled]
+        payment_method:
+          type: string
+          enum: [qris, cash, transfer]
+          nullable: true
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    # ─ Deposit ─
+    Deposit:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        tenant_id:
+          $ref: '#/components/schemas/ObjectId'
+        property_id:
+          $ref: '#/components/schemas/ObjectId'
+        room_id:
+          $ref: '#/components/schemas/ObjectId'
+        amount:
+          type: number
+          example: 800000
+        status:
+          type: string
+          enum: [held, returned, forfeited]
+        paid_at:
+          type: string
+          format: date-time
+        payment_method:
+          type: string
+          enum: [qris, cash, transfer]
+        returned_amount:
+          type: number
+          nullable: true
+        returned_at:
+          type: string
+          format: date-time
+          nullable: true
+        return_notes:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    # ─ Expense ─
+    ExpenseCategory:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        owner_id:
+          $ref: '#/components/schemas/ObjectId'
+        property_id:
+          $ref: '#/components/schemas/ObjectId'
+          nullable: true
+        name:
+          type: string
+          example: Listrik
+        description:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    Expense:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        owner_id:
+          $ref: '#/components/schemas/ObjectId'
+        property_id:
+          $ref: '#/components/schemas/ObjectId'
+        category_id:
+          $ref: '#/components/schemas/ObjectId'
+        amount:
+          type: number
+          example: 500000
+        description:
+          type: string
+          example: Tagihan listrik bulan Januari
+        expense_date:
+          type: string
+          format: date
+        receipt_url:
+          type: string
+          format: uri
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    # ─ Package ─
+    Package:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        property_id:
+          $ref: '#/components/schemas/ObjectId'
+        tenant_id:
+          $ref: '#/components/schemas/ObjectId'
+        room_id:
+          $ref: '#/components/schemas/ObjectId'
+        tracking_number:
+          type: string
+          nullable: true
+        sender:
+          type: string
+          nullable: true
+        courier:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [arrived, picked_up]
+        arrived_at:
+          type: string
+          format: date-time
+        picked_up_at:
+          type: string
+          format: date-time
+          nullable: true
+        photo_url:
+          type: string
+          format: uri
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    # ─ Visitor ─
+    Visitor:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        property_id:
+          $ref: '#/components/schemas/ObjectId'
+        tenant_id:
+          $ref: '#/components/schemas/ObjectId'
+          nullable: true
+        visitor_name:
+          type: string
+          example: Ahmad Fauzi
+        visitor_phone:
+          type: string
+          nullable: true
+        purpose:
+          type: string
+          nullable: true
+        check_in_time:
+          type: string
+          format: date-time
+        check_out_time:
+          type: string
+          format: date-time
+          nullable: true
+        vehicle_plate:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    # ─ Notification ─
+    Notification:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        user_id:
+          $ref: '#/components/schemas/ObjectId'
+        type:
+          type: string
+          enum:
+            - invoice_reminder
+            - payment_success
+            - package_arrived
+            - broadcast
+            - subscription_reminder
+            - subscription_suspended
+            - visitor_log
+            - review_request
+            - system
+        title_id:
+          type: string
+        title_en:
+          type: string
+        body_id:
+          type: string
+        body_en:
+          type: string
+        channel:
+          type: string
+          enum: [fcm, whatsapp, both]
+        is_read:
+          type: boolean
+        read_at:
+          type: string
+          format: date-time
+          nullable: true
+        sent_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    Broadcast:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        owner_id:
+          $ref: '#/components/schemas/ObjectId'
+        property_id:
+          $ref: '#/components/schemas/ObjectId'
+          nullable: true
+        title:
+          type: string
+        message:
+          type: string
+        channel:
+          type: string
+          enum: [whatsapp, fcm, both]
+        target_type:
+          type: string
+          enum: [all_tenants, specific_room, specific_tenant]
+        sent_count:
+          type: integer
+        status:
+          type: string
+          enum: [draft, sent, failed]
+        sent_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    # ─ Review ─
+    Review:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        tenant_id:
+          $ref: '#/components/schemas/ObjectId'
+        room_id:
+          $ref: '#/components/schemas/ObjectId'
+        property_id:
+          $ref: '#/components/schemas/ObjectId'
+        owner_id:
+          $ref: '#/components/schemas/ObjectId'
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type: string
+          nullable: true
+        is_anonymous:
+          type: boolean
+        is_visible:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    # ─ Blacklist ─
+    BlacklistEntry:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        owner_id:
+          $ref: '#/components/schemas/ObjectId'
+        tenant_id:
+          $ref: '#/components/schemas/ObjectId'
+        nik:
+          type: string
+        reason:
+          type: string
+        notes:
+          type: string
+          nullable: true
+        blacklisted_at:
+          type: string
+          format: date-time
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    # ─ Subscription ─
+    SubscriptionPlan:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        name:
+          type: string
+          example: Starter
+        description:
+          type: string
+          nullable: true
+        base_price_monthly:
+          type: number
+          example: 99000
+        price_per_property:
+          type: number
+          example: 50000
+        price_per_room:
+          type: number
+          example: 2000
+        price_per_tenant:
+          type: number
+          example: 1000
+        base_property_quota:
+          type: integer
+          example: 1
+        base_room_quota:
+          type: integer
+          example: 10
+        base_tenant_quota:
+          type: integer
+          example: 15
+        yearly_discount_percent:
+          type: number
+          example: 20
+        allow_overage:
+          type: boolean
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    SubscriptionInvoice:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        invoice_number:
+          type: string
+        owner_id:
+          $ref: '#/components/schemas/ObjectId'
+        plan_id:
+          $ref: '#/components/schemas/ObjectId'
+        billing_cycle:
+          type: string
+          enum: [monthly, yearly]
+        period_start:
+          type: string
+          format: date
+        period_end:
+          type: string
+          format: date
+        due_date:
+          type: string
+          format: date
+        total_amount:
+          type: number
+        status:
+          type: string
+          enum: [unpaid, paid, overdue, cancelled]
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    # ─ Permission ─
+    Permission:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        key:
+          type: string
+          example: property:create
+        module:
+          type: string
+          example: property
+        description_id:
+          type: string
+        description_en:
+          type: string
+        is_active:
+          type: boolean
+
+    # ─ Audit Log ─
+    AuditLog:
+      type: object
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        actor_id:
+          $ref: '#/components/schemas/ObjectId'
+        actor_role:
+          type: string
+        action:
+          type: string
+          example: create
+        resource_type:
+          type: string
+          example: Property
+        resource_id:
+          $ref: '#/components/schemas/ObjectId'
+        changes:
+          type: object
+          additionalProperties: true
+        ip_address:
+          type: string
+        user_agent:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+# ─────────────────────────────────────────────
+# PATHS
+# ─────────────────────────────────────────────
+paths:
+
+  # ══════════════════════════════════════
+  # AUTH
+  # ══════════════════════════════════════
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login
+      description: Authenticate with email and password. Returns access + refresh tokens.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: owner@example.com
+                password:
+                  type: string
+                  format: password
+                  example: Password1!
+                device_info:
+                  type: string
+                  example: Mozilla/5.0 (iPhone)
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      access_token:
+                        type: string
+                      refresh_token:
+                        type: string
+                      expires_in:
+                        type: integer
+                        example: 3600
+                      user:
+                        $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Refresh access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token:
+                  type: string
+      responses:
+        '200':
+          description: New access token issued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      access_token:
+                        type: string
+                      expires_in:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout
+      description: Invalidates the current refresh token.
+      responses:
+        '200':
+          description: Logged out successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request password reset
+      description: Sends a password reset link to the given email address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: Reset email sent (if account exists)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Reset password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token:
+                  type: string
+                  description: Token received via email
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  description: Min 8 chars with uppercase, lowercase, and digit
+      responses:
+        '200':
+          description: Password reset successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current user
+      description: Returns the authenticated user's profile and permission list.
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/UserWithPermissions'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ══════════════════════════════════════
+  # USERS — SELF
+  # ══════════════════════════════════════
+  /users/me:
+    get:
+      tags: [Users]
+      summary: Get own profile
+      description: "Permission required: `user:self:read`"
+      responses:
+        '200':
+          description: Own user profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [Users]
+      summary: Update own profile
+      description: "Permission required: `user:self:update`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                full_name:
+                  type: string
+                phone:
+                  type: string
+      responses:
+        '200':
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/me/password:
+    patch:
+      tags: [Users]
+      summary: Change own password
+      description: "Permission required: `user:self:change_password`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                new_password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  description: Min 8 chars with uppercase, lowercase, and digit
+      responses:
+        '200':
+          description: Password changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/me/language:
+    patch:
+      tags: [Users]
+      summary: Set language preference
+      description: "Permission required: `user:self:change_language`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language_preference]
+              properties:
+                language_preference:
+                  type: string
+                  enum: [id, en]
+      responses:
+        '200':
+          description: Language preference updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+
+  /users/me/fcm-token:
+    patch:
+      tags: [Users]
+      summary: Update FCM token
+      description: Updates the Firebase Cloud Messaging device token for push notifications.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fcm_token]
+              properties:
+                fcm_token:
+                  type: string
+      responses:
+        '200':
+          description: FCM token updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  # ══════════════════════════════════════
+  # USERS — OWNERS
+  # ══════════════════════════════════════
+  /users/owners:
+    get:
+      tags: [Users]
+      summary: List owners
+      description: "Permission required: `user:owner:read` (super_admin only)"
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/SearchParam'
+      responses:
+        '200':
+          description: Paginated list of owners
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Users]
+      summary: Create owner account
+      description: "Permission required: `user:owner:create` (super_admin only)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_name, email]
+              properties:
+                full_name:
+                  type: string
+                  example: Budi Santoso
+                email:
+                  type: string
+                  format: email
+                phone:
+                  type: string
+                  nullable: true
+      responses:
+        '201':
+          description: Owner created. A temporary password is sent via email.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: Email already registered
+
+  /users/owners/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Users]
+      summary: Get owner by ID
+      description: "Permission required: `user:owner:read`"
+      responses:
+        '200':
+          description: Owner details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Users]
+      summary: Update owner
+      description: "Permission required: `user:owner:update`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                full_name:
+                  type: string
+                phone:
+                  type: string
+      responses:
+        '200':
+          description: Owner updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+    delete:
+      tags: [Users]
+      summary: Delete owner (soft)
+      description: "Permission required: `user:owner:delete`"
+      responses:
+        '200':
+          description: Owner deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/owners/{id}/suspend:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    patch:
+      tags: [Users]
+      summary: Suspend / unsuspend owner
+      description: "Permission required: `user:owner:suspend`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [suspend]
+              properties:
+                suspend:
+                  type: boolean
+                reason:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: Suspension status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  # ══════════════════════════════════════
+  # USERS — SECURITIES
+  # ══════════════════════════════════════
+  /users/securities:
+    get:
+      tags: [Users]
+      summary: List security guards
+      description: "Permission required: `user:security:read`"
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/SearchParam'
+        - $ref: '#/components/parameters/PropertyIdFilter'
+      responses:
+        '200':
+          description: Paginated list of security guards
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags: [Users]
+      summary: Create security guard
+      description: "Permission required: `user:security:create`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_name, email]
+              properties:
+                full_name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                phone:
+                  type: string
+                  nullable: true
+                property_ids:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ObjectId'
+      responses:
+        '201':
+          description: Security guard created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+
+  /users/securities/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Users]
+      summary: Get security guard by ID
+      description: "Permission required: `user:security:read`"
+      responses:
+        '200':
+          description: Security guard details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Users]
+      summary: Update security guard
+      description: "Permission required: `user:security:update`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                full_name:
+                  type: string
+                phone:
+                  type: string
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+    delete:
+      tags: [Users]
+      summary: Delete security guard (soft)
+      description: "Permission required: `user:security:delete`"
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /users/securities/{id}/assign:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    patch:
+      tags: [Users]
+      summary: Assign properties to security guard
+      description: "Permission required: `user:security:assign_property`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [property_ids]
+              properties:
+                property_ids:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ObjectId'
+      responses:
+        '200':
+          description: Properties assigned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  # ══════════════════════════════════════
+  # PERMISSIONS
+  # ══════════════════════════════════════
+  /permissions:
+    get:
+      tags: [Permissions]
+      summary: List all permission keys
+      description: "Permission required: `auth:permission:manage`"
+      responses:
+        '200':
+          description: All available permissions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Permission'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /permissions/users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Permissions]
+      summary: Get a user's permissions
+      description: "Permission required: `auth:permission:manage`"
+      responses:
+        '200':
+          description: User permission list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      user_id:
+                        $ref: '#/components/schemas/ObjectId'
+                      permissions:
+                        type: array
+                        items:
+                          type: string
+    put:
+      tags: [Permissions]
+      summary: Replace a user's permissions (full replace)
+      description: "Permission required: `auth:permission:manage`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [permissions]
+              properties:
+                permissions:
+                  type: array
+                  items:
+                    type: string
+                  example: ['property:read_own', 'tenant:create']
+      responses:
+        '200':
+          description: Permissions replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /permissions/users/{id}/grant:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    patch:
+      tags: [Permissions]
+      summary: Grant permissions (additive)
+      description: "Permission required: `auth:permission:manage`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [permissions]
+              properties:
+                permissions:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Permissions granted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /permissions/users/{id}/revoke:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    patch:
+      tags: [Permissions]
+      summary: Revoke permissions
+      description: "Permission required: `auth:permission:manage`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [permissions]
+              properties:
+                permissions:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Permissions revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  # ══════════════════════════════════════
+  # PROPERTIES
+  # ══════════════════════════════════════
+  /properties:
+    get:
+      tags: [Properties]
+      summary: List properties
+      description: "Permission required: `property:read_own`. Owners see only their own properties."
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/SearchParam'
+      responses:
+        '200':
+          description: Paginated property list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Property'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Properties]
+      summary: Create property
+      description: "Permission required: `property:create`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                owner_id:
+                  $ref: '#/components/schemas/ObjectId'
+                  description: Required when called by super_admin
+                name:
+                  type: string
+                  example: Kost Melati Indah
+                address:
+                  $ref: '#/components/schemas/Address'
+                description:
+                  type: string
+                  nullable: true
+                timezone:
+                  type: string
+                  default: Asia/Jakarta
+                facilities:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: Property created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Property'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+
+  /properties/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Properties]
+      summary: Get property by ID
+      description: "Permission required: `property:read_own`"
+      responses:
+        '200':
+          description: Property details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Property'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Properties]
+      summary: Update property
+      description: "Permission required: `property:update_own`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                address:
+                  $ref: '#/components/schemas/Address'
+                description:
+                  type: string
+                facilities:
+                  type: array
+                  items:
+                    type: string
+                is_active:
+                  type: boolean
+      responses:
+        '200':
+          description: Property updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Property'
+    delete:
+      tags: [Properties]
+      summary: Delete property (soft)
+      description: "Permission required: `property:delete_own`"
+      responses:
+        '200':
+          description: Property deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /properties/{id}/settings:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Properties]
+      summary: Get property settings
+      description: "Permission required: `property:read_own`"
+      responses:
+        '200':
+          description: Property settings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/PropertySettings'
+    patch:
+      tags: [Properties]
+      summary: Update property settings
+      description: "Permission required: `property:update_own`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                feature_blacklist_enabled:
+                  type: boolean
+                feature_deposit_enabled:
+                  type: boolean
+                feature_review_enabled:
+                  type: boolean
+                feature_package_enabled:
+                  type: boolean
+                feature_visitor_log_enabled:
+                  type: boolean
+                photo_id_required:
+                  type: boolean
+                tenant_photo_required:
+                  type: boolean
+                invoice_reminder_days_before:
+                  type: integer
+                  minimum: 0
+                whatsapp_notification_enabled:
+                  type: boolean
+                fcm_notification_enabled:
+                  type: boolean
+      responses:
+        '200':
+          description: Settings updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/PropertySettings'
+
+  /properties/{id}/photos:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Properties]
+      summary: Get property photos
+      description: "Permission required: `property:read_own`"
+      responses:
+        '200':
+          description: List of photos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Photo'
+    post:
+      tags: [Properties]
+      summary: Upload property photo
+      description: "Permission required: `property:photo:upload`"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Photo uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Photo'
+        '400':
+          description: No file provided
+
+  /properties/{id}/photos/{photoId}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+      - name: photoId
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [Properties]
+      summary: Delete property photo
+      description: "Permission required: `property:photo:delete`"
+      responses:
+        '200':
+          description: Photo deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /properties/{id}/facilities:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    patch:
+      tags: [Properties]
+      summary: Update property facilities
+      description: "Replaces the full facilities list. Permission required: `property:facility:manage`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facilities]
+              properties:
+                facilities:
+                  type: array
+                  items:
+                    type: string
+                  example: [WiFi, AC, Parkir, Laundry]
+      responses:
+        '200':
+          description: Facilities updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Property'
+
+  # ══════════════════════════════════════
+  # ROOMS
+  # ══════════════════════════════════════
+  /properties/{propertyId}/rooms:
+    parameters:
+      - $ref: '#/components/parameters/PropertyIdPath'
+    get:
+      tags: [Rooms]
+      summary: List rooms
+      description: "Permission required: `room:read_own`"
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/SearchParam'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [available, occupied, full, maintenance]
+        - name: has_vacancy
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Paginated room list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Room'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags: [Rooms]
+      summary: Create room
+      description: "Permission required: `room:create`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [room_number, capacity, price, payment_scheme]
+              properties:
+                room_number:
+                  type: string
+                  example: A-101
+                floor:
+                  type: string
+                  nullable: true
+                capacity:
+                  type: integer
+                  minimum: 1
+                is_sharing:
+                  type: boolean
+                  default: false
+                price:
+                  type: number
+                  minimum: 0
+                price_sharing:
+                  type: number
+                  nullable: true
+                payment_scheme:
+                  type: string
+                  enum: [daily, weekly, monthly, yearly]
+                facilities:
+                  type: array
+                  items:
+                    type: string
+                description:
+                  type: string
+                  nullable: true
+      responses:
+        '201':
+          description: Room created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Room'
+
+  /properties/{propertyId}/rooms/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PropertyIdPath'
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Rooms]
+      summary: Get room by ID
+      description: "Permission required: `room:read_own`"
+      responses:
+        '200':
+          description: Room details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Room'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Rooms]
+      summary: Update room
+      description: "Permission required: `room:update_own`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                room_number:
+                  type: string
+                floor:
+                  type: string
+                capacity:
+                  type: integer
+                price:
+                  type: number
+                price_sharing:
+                  type: number
+                payment_scheme:
+                  type: string
+                  enum: [daily, weekly, monthly, yearly]
+                facilities:
+                  type: array
+                  items:
+                    type: string
+                description:
+                  type: string
+                status:
+                  type: string
+                  enum: [available, occupied, full, maintenance]
+                is_active:
+                  type: boolean
+      responses:
+        '200':
+          description: Room updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Room'
+    delete:
+      tags: [Rooms]
+      summary: Delete room (soft)
+      description: "Permission required: `room:delete_own`"
+      responses:
+        '200':
+          description: Room deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /properties/{propertyId}/rooms/{id}/photos:
+    parameters:
+      - $ref: '#/components/parameters/PropertyIdPath'
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Rooms]
+      summary: Get room photos
+      description: "Permission required: `room:read_own`"
+      responses:
+        '200':
+          description: Room photo list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Photo'
+    post:
+      tags: [Rooms]
+      summary: Upload room photo
+      description: "Permission required: `room:photo:upload`"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Photo uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Photo'
+
+  /properties/{propertyId}/rooms/{id}/photos/{photoId}:
+    parameters:
+      - $ref: '#/components/parameters/PropertyIdPath'
+      - $ref: '#/components/parameters/PathId'
+      - name: photoId
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [Rooms]
+      summary: Delete room photo
+      description: "Permission required: `room:photo:delete`"
+      responses:
+        '200':
+          description: Photo deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  # ══════════════════════════════════════
+  # TENANTS
+  # ══════════════════════════════════════
+  /tenants:
+    get:
+      tags: [Tenants]
+      summary: List tenants
+      description: "Permission required: `tenant:read_own`"
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/SearchParam'
+        - $ref: '#/components/parameters/PropertyIdFilter'
+        - name: room_id
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, checked_out, blacklisted]
+      responses:
+        '200':
+          description: Paginated tenant list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Tenant'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags: [Tenants]
+      summary: Check-in tenant
+      description: "Permission required: `tenant:create`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - property_id
+                - room_id
+                - full_name
+                - nik
+                - address_ktp
+                - phone
+                - emergency_contact_name
+                - emergency_contact_relation
+                - emergency_contact_phone
+                - checkin_date
+              properties:
+                property_id:
+                  $ref: '#/components/schemas/ObjectId'
+                room_id:
+                  $ref: '#/components/schemas/ObjectId'
+                full_name:
+                  type: string
+                nik:
+                  type: string
+                  minLength: 16
+                  maxLength: 16
+                  example: '3273012345678901'
+                address_ktp:
+                  type: string
+                phone:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                  nullable: true
+                emergency_contact_name:
+                  type: string
+                emergency_contact_relation:
+                  type: string
+                emergency_contact_phone:
+                  type: string
+                checkin_date:
+                  type: string
+                  format: date
+                deposit_amount:
+                  type: number
+                  nullable: true
+                deposit_payment_method:
+                  type: string
+                  enum: [qris, cash, transfer]
+                  nullable: true
+      responses:
+        '201':
+          description: Tenant checked in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Tenant'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+
+  /tenants/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Tenants]
+      summary: Get tenant by ID
+      description: "Permission required: `tenant:read_own`"
+      responses:
+        '200':
+          description: Tenant details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Tenant'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Tenants]
+      summary: Update tenant info
+      description: "Permission required: `tenant:update_own`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                full_name:
+                  type: string
+                phone:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                emergency_contact_name:
+                  type: string
+                emergency_contact_relation:
+                  type: string
+                emergency_contact_phone:
+                  type: string
+                address_ktp:
+                  type: string
+      responses:
+        '200':
+          description: Tenant updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Tenant'
+    delete:
+      tags: [Tenants]
+      summary: Delete tenant record (soft)
+      description: "Permission required: `tenant:delete_own`"
+      responses:
+        '200':
+          description: Tenant record deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /tenants/{id}/checkout:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    post:
+      tags: [Tenants]
+      summary: Check out tenant
+      description: "Permission required: `tenant:checkout`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [checkout_date, settlement_status]
+              properties:
+                checkout_date:
+                  type: string
+                  format: date
+                settlement_status:
+                  type: string
+                  enum: [clear, pending, waived]
+                unsettled_invoice_ids:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ObjectId'
+                deposit_returned:
+                  type: boolean
+                  nullable: true
+                deposit_return_notes:
+                  type: string
+                  nullable: true
+                notes:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: Tenant checked out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Tenant'
+
+  /tenants/{id}/blacklist:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    post:
+      tags: [Tenants]
+      summary: Add tenant to blacklist
+      description: "Permission required: `tenant:blacklist:manage`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 5
+                notes:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: Tenant blacklisted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+    delete:
+      tags: [Tenants]
+      summary: Remove tenant from blacklist
+      description: "Permission required: `tenant:blacklist:manage`"
+      responses:
+        '200':
+          description: Tenant removed from blacklist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /tenants/{id}/documents:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Tenants]
+      summary: Get tenant documents (KTP, photos)
+      description: "Permission required: `tenant:read_own`"
+      responses:
+        '200':
+          description: Document list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        _id:
+                          $ref: '#/components/schemas/ObjectId'
+                        type:
+                          type: string
+                        url:
+                          type: string
+                          format: uri
+                        created_at:
+                          type: string
+                          format: date-time
+    post:
+      tags: [Tenants]
+      summary: Upload tenant document
+      description: "Permission required: `tenant:photo:upload`"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [document, type]
+              properties:
+                document:
+                  type: string
+                  format: binary
+                type:
+                  type: string
+                  enum: [ktp, photo, other]
+      responses:
+        '201':
+          description: Document uploaded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /tenants/{id}/documents/{docId}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+      - name: docId
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [Tenants]
+      summary: Delete tenant document
+      description: "Permission required: `tenant:photo:upload`"
+      responses:
+        '200':
+          description: Document deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  # ══════════════════════════════════════
+  # PAYMENTS — INVOICES
+  # ══════════════════════════════════════
+  /invoices:
+    get:
+      tags: [Payments]
+      summary: List invoices
+      description: "Permission required: `payment:invoice:read_own`"
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/PropertyIdFilter'
+        - name: tenant_id
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, sent, paid, overdue, cancelled]
+      responses:
+        '200':
+          description: Paginated invoice list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invoice'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags: [Payments]
+      summary: Generate invoice manually
+      description: "Permission required: `payment:invoice:generate`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id, room_id, property_id, period_start, period_end, due_date, amount]
+              properties:
+                tenant_id:
+                  $ref: '#/components/schemas/ObjectId'
+                room_id:
+                  $ref: '#/components/schemas/ObjectId'
+                property_id:
+                  $ref: '#/components/schemas/ObjectId'
+                period_start:
+                  type: string
+                  format: date
+                period_end:
+                  type: string
+                  format: date
+                due_date:
+                  type: string
+                  format: date
+                amount:
+                  type: number
+                  minimum: 0
+                notes:
+                  type: string
+                  nullable: true
+      responses:
+        '201':
+          description: Invoice created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Invoice'
+
+  /invoices/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Payments]
+      summary: Get invoice by ID
+      description: "Permission required: `payment:invoice:read_own`"
+      responses:
+        '200':
+          description: Invoice details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Invoice'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /invoices/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    patch:
+      tags: [Payments]
+      summary: Cancel invoice
+      description: "Permission required: `payment:invoice:generate`"
+      responses:
+        '200':
+          description: Invoice cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Invoice'
+
+  /invoices/{id}/send-whatsapp:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    post:
+      tags: [Payments]
+      summary: Send invoice via WhatsApp
+      description: "Permission required: `payment:invoice:read_own`. Sends the invoice link to the tenant's WhatsApp."
+      responses:
+        '200':
+          description: WhatsApp message sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  # ══════════════════════════════════════
+  # PAYMENTS — QRIS / MANUAL
+  # ══════════════════════════════════════
+  /payments/qris/initiate:
+    post:
+      tags: [Payments]
+      summary: Initiate QRIS payment
+      description: "Permission required: `payment:qris:pay`. Creates a Midtrans QRIS transaction for the given invoice."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invoice_id]
+              properties:
+                invoice_id:
+                  $ref: '#/components/schemas/ObjectId'
+      responses:
+        '200':
+          description: QRIS transaction created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      order_id:
+                        type: string
+                      qr_string:
+                        type: string
+                      qr_code_url:
+                        type: string
+                        format: uri
+                      expiry_time:
+                        type: string
+                        format: date-time
+
+  /payments/qris/webhook:
+    post:
+      tags: [Payments]
+      summary: QRIS payment webhook (Midtrans)
+      description: Public endpoint called by Midtrans to confirm payment. Do not call directly.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Webhook acknowledged
+
+  /payments/manual-confirm:
+    post:
+      tags: [Payments]
+      summary: Confirm manual payment (cash / transfer)
+      description: "Permission required: `payment:manual:confirm`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invoice_id, method]
+              properties:
+                invoice_id:
+                  $ref: '#/components/schemas/ObjectId'
+                method:
+                  type: string
+                  enum: [cash, transfer]
+                notes:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: Payment confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Invoice'
+
+  # ══════════════════════════════════════
+  # PAYMENTS — DEPOSITS
+  # ══════════════════════════════════════
+  /tenants/{tenantId}/deposit:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Payments]
+      summary: Get deposit info for tenant
+      description: "Permission required: `payment:deposit:manage`"
+      responses:
+        '200':
+          description: Deposit record
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Deposit'
+    post:
+      tags: [Payments]
+      summary: Record deposit payment
+      description: "Permission required: `payment:deposit:manage`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, payment_method]
+              properties:
+                amount:
+                  type: number
+                  minimum: 0
+                payment_method:
+                  type: string
+                  enum: [qris, cash, transfer]
+                paid_at:
+                  type: string
+                  format: date-time
+                  nullable: true
+      responses:
+        '201':
+          description: Deposit recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Deposit'
+
+  /tenants/{tenantId}/deposit/return:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      tags: [Payments]
+      summary: Return deposit to tenant
+      description: "Permission required: `payment:deposit:manage`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [returned_amount]
+              properties:
+                returned_amount:
+                  type: number
+                  minimum: 0
+                return_notes:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: Deposit returned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Deposit'
+
+  # ══════════════════════════════════════
+  # EXPENSES
+  # ══════════════════════════════════════
+  /expense-categories:
+    get:
+      tags: [Expenses]
+      summary: List expense categories
+      description: "Permission required: `expense:read_own`"
+      parameters:
+        - $ref: '#/components/parameters/PropertyIdFilter'
+      responses:
+        '200':
+          description: Expense category list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ExpenseCategory'
+    post:
+      tags: [Expenses]
+      summary: Create expense category
+      description: "Permission required: `expense:category:manage`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  example: Listrik
+                property_id:
+                  $ref: '#/components/schemas/ObjectId'
+                  nullable: true
+                description:
+                  type: string
+                  nullable: true
+      responses:
+        '201':
+          description: Category created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/ExpenseCategory'
+
+  /expense-categories/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    patch:
+      tags: [Expenses]
+      summary: Update expense category
+      description: "Permission required: `expense:category:manage`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+      responses:
+        '200':
+          description: Category updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/ExpenseCategory'
+    delete:
+      tags: [Expenses]
+      summary: Delete expense category (soft)
+      description: "Permission required: `expense:category:manage`"
+      responses:
+        '200':
+          description: Category deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /expenses:
+    get:
+      tags: [Expenses]
+      summary: List expenses
+      description: "Permission required: `expense:read_own`"
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/PropertyIdFilter'
+        - name: category_id
+          in: query
+          schema:
+            type: string
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Paginated expense list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Expense'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags: [Expenses]
+      summary: Create expense
+      description: "Permission required: `expense:create`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [property_id, category_id, amount, description, expense_date]
+              properties:
+                property_id:
+                  $ref: '#/components/schemas/ObjectId'
+                category_id:
+                  $ref: '#/components/schemas/ObjectId'
+                amount:
+                  type: number
+                  minimum: 0
+                description:
+                  type: string
+                expense_date:
+                  type: string
+                  format: date
+      responses:
+        '201':
+          description: Expense created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Expense'
+
+  /expenses/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Expenses]
+      summary: Get expense by ID
+      description: "Permission required: `expense:read_own`"
+      responses:
+        '200':
+          description: Expense details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Expense'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Expenses]
+      summary: Update expense
+      description: "Permission required: `expense:update_own`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                category_id:
+                  $ref: '#/components/schemas/ObjectId'
+                amount:
+                  type: number
+                description:
+                  type: string
+                expense_date:
+                  type: string
+                  format: date
+      responses:
+        '200':
+          description: Expense updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Expense'
+    delete:
+      tags: [Expenses]
+      summary: Delete expense (soft)
+      description: "Permission required: `expense:delete_own`"
+      responses:
+        '200':
+          description: Expense deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  # ══════════════════════════════════════
+  # SUBSCRIPTIONS
+  # ══════════════════════════════════════
+  /subscription-plans:
+    get:
+      tags: [Subscriptions]
+      summary: List subscription plans
+      description: Returns active plans. Pass `all=true` to include inactive (super_admin only).
+      parameters:
+        - name: all
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Subscription plans
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SubscriptionPlan'
+    post:
+      tags: [Subscriptions]
+      summary: Create subscription plan
+      description: "Permission required: `subscription:plan:manage`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, base_price_monthly, price_per_property, price_per_room, price_per_tenant]
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                  nullable: true
+                base_price_monthly:
+                  type: number
+                price_per_property:
+                  type: number
+                price_per_room:
+                  type: number
+                price_per_tenant:
+                  type: number
+                base_property_quota:
+                  type: integer
+                  default: 1
+                base_room_quota:
+                  type: integer
+                  default: 10
+                base_tenant_quota:
+                  type: integer
+                  default: 15
+                yearly_discount_percent:
+                  type: number
+                  default: 20
+      responses:
+        '201':
+          description: Plan created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/SubscriptionPlan'
+
+  /subscription-plans/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    patch:
+      tags: [Subscriptions]
+      summary: Update subscription plan
+      description: "Permission required: `subscription:plan:manage`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                base_price_monthly:
+                  type: number
+                price_per_property:
+                  type: number
+                price_per_room:
+                  type: number
+                price_per_tenant:
+                  type: number
+                yearly_discount_percent:
+                  type: number
+                is_active:
+                  type: boolean
+      responses:
+        '200':
+          description: Plan updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/SubscriptionPlan'
+    delete:
+      tags: [Subscriptions]
+      summary: Delete subscription plan
+      description: "Permission required: `subscription:plan:manage`"
+      responses:
+        '200':
+          description: Plan deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /subscriptions:
+    get:
+      tags: [Subscriptions]
+      summary: List all owner subscriptions
+      description: "Permission required: `subscription:billing:read` (super_admin only)"
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Paginated subscription list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+
+  /subscriptions/me:
+    get:
+      tags: [Subscriptions]
+      summary: Get own subscription
+      description: "Permission required: `subscription:billing:read_own`"
+      responses:
+        '200':
+          description: Own subscription details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+
+  /subscriptions/me/subscribe:
+    post:
+      tags: [Subscriptions]
+      summary: Subscribe to a plan
+      description: "Permission required: `subscription:billing:pay`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan_id, billing_cycle]
+              properties:
+                plan_id:
+                  $ref: '#/components/schemas/ObjectId'
+                billing_cycle:
+                  type: string
+                  enum: [monthly, yearly]
+      responses:
+        '200':
+          description: Subscribed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/SubscriptionInvoice'
+
+  /subscriptions/me/pay:
+    post:
+      tags: [Subscriptions]
+      summary: Pay a subscription invoice
+      description: "Permission required: `subscription:billing:pay`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subscription_invoice_id]
+              properties:
+                subscription_invoice_id:
+                  $ref: '#/components/schemas/ObjectId'
+                billing_cycle:
+                  type: string
+                  enum: [monthly, yearly]
+      responses:
+        '200':
+          description: Payment initiated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+
+  /subscriptions/{ownerId}:
+    parameters:
+      - name: ownerId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Subscriptions]
+      summary: Get owner's subscription
+      description: "Permission required: `subscription:billing:read`"
+      responses:
+        '200':
+          description: Owner subscription details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+    patch:
+      tags: [Subscriptions]
+      summary: Update owner subscription
+      description: "Permission required: `subscription:owner:manage`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plan_id:
+                  $ref: '#/components/schemas/ObjectId'
+                billing_cycle:
+                  type: string
+                  enum: [monthly, yearly]
+                status:
+                  type: string
+                current_period_end:
+                  type: string
+                  format: date
+      responses:
+        '200':
+          description: Subscription updated
+
+  /subscriptions/{ownerId}/invoice:
+    parameters:
+      - name: ownerId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Subscriptions]
+      summary: Generate subscription invoice for owner
+      description: "Permission required: `subscription:invoice:generate`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan_id, billing_cycle]
+              properties:
+                plan_id:
+                  $ref: '#/components/schemas/ObjectId'
+                billing_cycle:
+                  type: string
+                  enum: [monthly, yearly]
+      responses:
+        '201':
+          description: Invoice generated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/SubscriptionInvoice'
+
+  /subscriptions/{ownerId}/suspend:
+    parameters:
+      - name: ownerId
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      tags: [Subscriptions]
+      summary: Suspend owner account
+      description: "Permission required: `subscription:owner:suspend`"
+      responses:
+        '200':
+          description: Owner suspended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /subscriptions/{ownerId}/activate:
+    parameters:
+      - name: ownerId
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      tags: [Subscriptions]
+      summary: Activate owner account
+      description: "Permission required: `subscription:owner:activate`"
+      responses:
+        '200':
+          description: Owner activated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /subscriptions/webhook:
+    post:
+      tags: [Subscriptions]
+      summary: Subscription payment webhook (public)
+      description: Public endpoint for payment gateway callbacks. Do not call directly.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Webhook acknowledged
+
+  # ══════════════════════════════════════
+  # NOTIFICATIONS
+  # ══════════════════════════════════════
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List notifications
+      description: "Permission required: `notification:read_own`. Returns notifications for the authenticated user."
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Paginated notification list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+
+  /notifications/{id}/read:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    patch:
+      tags: [Notifications]
+      summary: Mark notification as read
+      description: "Permission required: `notification:mark_read`"
+      responses:
+        '200':
+          description: Notification marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /notifications/read-all:
+    patch:
+      tags: [Notifications]
+      summary: Mark all notifications as read
+      description: "Permission required: `notification:mark_read`"
+      responses:
+        '200':
+          description: All notifications marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /notifications/broadcast:
+    post:
+      tags: [Notifications]
+      summary: Send broadcast notification
+      description: "Permission required: `notification:broadcast:send`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, message]
+              properties:
+                title:
+                  type: string
+                message:
+                  type: string
+                channel:
+                  type: string
+                  enum: [whatsapp, fcm, both]
+                  default: both
+                property_id:
+                  $ref: '#/components/schemas/ObjectId'
+                  nullable: true
+                target_type:
+                  type: string
+                  enum: [all_tenants, specific_room, specific_tenant]
+                  default: all_tenants
+                target_ids:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ObjectId'
+      responses:
+        '200':
+          description: Broadcast sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Broadcast'
+
+  /notifications/broadcasts:
+    get:
+      tags: [Notifications]
+      summary: List sent broadcasts
+      description: "Permission required: `notification:broadcast:send`"
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Paginated broadcast list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Broadcast'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+
+  # ══════════════════════════════════════
+  # PACKAGES
+  # ══════════════════════════════════════
+  /packages:
+    get:
+      tags: [Packages]
+      summary: List packages
+      description: "Permission required: `package:read_own`"
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/PropertyIdFilter'
+        - name: tenant_id
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [arrived, picked_up]
+      responses:
+        '200':
+          description: Paginated package list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Package'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags: [Packages]
+      summary: Record package arrival
+      description: "Permission required: `package:create`"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [property_id, tenant_id, room_id]
+              properties:
+                property_id:
+                  type: string
+                tenant_id:
+                  type: string
+                room_id:
+                  type: string
+                tracking_number:
+                  type: string
+                sender:
+                  type: string
+                courier:
+                  type: string
+                description:
+                  type: string
+                photo:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Package recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Package'
+
+  /packages/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Packages]
+      summary: Get package by ID
+      description: "Permission required: `package:read_own`"
+      responses:
+        '200':
+          description: Package details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Package'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Packages]
+      summary: Update package
+      description: "Permission required: `package:update`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tracking_number:
+                  type: string
+                sender:
+                  type: string
+                courier:
+                  type: string
+                description:
+                  type: string
+      responses:
+        '200':
+          description: Package updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Package'
+
+  /packages/{id}/pickup:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    patch:
+      tags: [Packages]
+      summary: Mark package as picked up
+      description: "Permission required: `package:update`"
+      responses:
+        '200':
+          description: Package marked as picked up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Package'
+
+  # ══════════════════════════════════════
+  # VISITORS
+  # ══════════════════════════════════════
+  /visitors:
+    get:
+      tags: [Visitors]
+      summary: List visitor logs
+      description: "Permission required: `visitor:read_own`"
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/PropertyIdFilter'
+        - name: date
+          in: query
+          description: Filter by date (YYYY-MM-DD)
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Paginated visitor list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Visitor'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags: [Visitors]
+      summary: Record visitor check-in
+      description: "Permission required: `visitor:create`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [property_id, visitor_name]
+              properties:
+                property_id:
+                  $ref: '#/components/schemas/ObjectId'
+                tenant_id:
+                  $ref: '#/components/schemas/ObjectId'
+                  nullable: true
+                visitor_name:
+                  type: string
+                visitor_phone:
+                  type: string
+                  nullable: true
+                purpose:
+                  type: string
+                  nullable: true
+                vehicle_plate:
+                  type: string
+                  nullable: true
+                notes:
+                  type: string
+                  nullable: true
+      responses:
+        '201':
+          description: Visitor recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Visitor'
+
+  /visitors/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Visitors]
+      summary: Get visitor record by ID
+      description: "Permission required: `visitor:read_own`"
+      responses:
+        '200':
+          description: Visitor record
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Visitor'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Visitors]
+      summary: Delete visitor record (soft)
+      description: "Permission required: `visitor:delete`"
+      responses:
+        '200':
+          description: Record deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /visitors/{id}/checkout:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    patch:
+      tags: [Visitors]
+      summary: Check out visitor
+      description: "Permission required: `visitor:update`. Records check-out time."
+      responses:
+        '200':
+          description: Visitor checked out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Visitor'
+
+  # ══════════════════════════════════════
+  # REPORTS
+  # ══════════════════════════════════════
+  /reports/financial:
+    get:
+      tags: [Reports]
+      summary: Financial report
+      description: "Permission required: `report:financial:read`"
+      parameters:
+        - $ref: '#/components/parameters/PropertyIdFilter'
+        - name: start_date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Financial report data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      total_income:
+                        type: number
+                      total_expense:
+                        type: number
+                      net_profit:
+                        type: number
+                      invoices:
+                        type: array
+                        items:
+                          type: object
+                      expenses:
+                        type: array
+                        items:
+                          type: object
+
+  /reports/financial/export:
+    get:
+      tags: [Reports]
+      summary: Export financial report
+      description: "Permission required: `report:financial:export`. Returns a PDF or Excel file."
+      parameters:
+        - $ref: '#/components/parameters/PropertyIdFilter'
+        - name: start_date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [pdf, xlsx]
+            default: pdf
+      responses:
+        '200':
+          description: Report file
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+
+  /reports/occupancy:
+    get:
+      tags: [Reports]
+      summary: Occupancy report
+      description: "Permission required: `report:occupancy:read`"
+      parameters:
+        - $ref: '#/components/parameters/PropertyIdFilter'
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Occupancy statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      total_rooms:
+                        type: integer
+                      occupied_rooms:
+                        type: integer
+                      available_rooms:
+                        type: integer
+                      occupancy_rate:
+                        type: number
+                        format: float
+
+  /reports/tenants:
+    get:
+      tags: [Reports]
+      summary: Tenant report
+      description: "Permission required: `report:tenant:read`"
+      parameters:
+        - $ref: '#/components/parameters/PropertyIdFilter'
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Tenant statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+
+  /reports/platform:
+    get:
+      tags: [Reports]
+      summary: Platform-wide report
+      description: "Permission required: `report:platform:read` (super_admin only)"
+      parameters:
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Platform statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+
+  # ══════════════════════════════════════
+  # REVIEWS
+  # ══════════════════════════════════════
+  /reviews:
+    get:
+      tags: [Reviews]
+      summary: List reviews
+      description: "Permission required: `review:read`"
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/PropertyIdFilter'
+        - name: room_id
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated review list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Review'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags: [Reviews]
+      summary: Create review
+      description: "Permission required: `review:create`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id, room_id, property_id, owner_id, rating]
+              properties:
+                tenant_id:
+                  $ref: '#/components/schemas/ObjectId'
+                room_id:
+                  $ref: '#/components/schemas/ObjectId'
+                property_id:
+                  $ref: '#/components/schemas/ObjectId'
+                owner_id:
+                  $ref: '#/components/schemas/ObjectId'
+                rating:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                comment:
+                  type: string
+                  nullable: true
+                is_anonymous:
+                  type: boolean
+                  default: false
+      responses:
+        '201':
+          description: Review created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Review'
+
+  /reviews/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    delete:
+      tags: [Reviews]
+      summary: Delete review (soft)
+      description: "Permission required: `review:delete`"
+      responses:
+        '200':
+          description: Review deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  /reviews/{id}/visibility:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    patch:
+      tags: [Reviews]
+      summary: Toggle review visibility
+      description: "Permission required: `review:delete`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_visible]
+              properties:
+                is_visible:
+                  type: boolean
+      responses:
+        '200':
+          description: Visibility updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Review'
+
+  # ══════════════════════════════════════
+  # BLACKLISTS
+  # ══════════════════════════════════════
+  /blacklists:
+    get:
+      tags: [Blacklists]
+      summary: List blacklisted tenants
+      description: "Permission required: `tenant:blacklist:manage`"
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/SortParam'
+      responses:
+        '200':
+          description: Paginated blacklist
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BlacklistEntry'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+
+  /blacklists/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    delete:
+      tags: [Blacklists]
+      summary: Remove from blacklist
+      description: "Permission required: `tenant:blacklist:manage`"
+      responses:
+        '200':
+          description: Removed from blacklist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ══════════════════════════════════════
+  # DASHBOARD
+  # ══════════════════════════════════════
+  /dashboard/owner:
+    get:
+      tags: [Dashboard]
+      summary: Owner dashboard summary
+      description: "Permission required: `property:read_own`"
+      parameters:
+        - $ref: '#/components/parameters/PropertyIdFilter'
+      responses:
+        '200':
+          description: Dashboard data for the authenticated owner
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      total_properties:
+                        type: integer
+                      total_rooms:
+                        type: integer
+                      occupied_rooms:
+                        type: integer
+                      total_active_tenants:
+                        type: integer
+                      pending_invoices:
+                        type: integer
+                      revenue_this_month:
+                        type: number
+                      recent_activities:
+                        type: array
+                        items:
+                          type: object
+
+  /dashboard/platform:
+    get:
+      tags: [Dashboard]
+      summary: Platform dashboard summary
+      description: "Permission required: `report:platform:read` (super_admin only)"
+      responses:
+        '200':
+          description: Platform-wide dashboard data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      total_owners:
+                        type: integer
+                      total_properties:
+                        type: integer
+                      total_tenants:
+                        type: integer
+                      total_revenue:
+                        type: number
+                      active_subscriptions:
+                        type: integer
+
+  # ══════════════════════════════════════
+  # AUDIT LOGS
+  # ══════════════════════════════════════
+  /audit-logs:
+    get:
+      tags: [Audit Logs]
+      summary: List audit logs
+      description: "Permission required: `auth:permission:manage` (super_admin only)"
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/SortParam'
+      responses:
+        '200':
+          description: Paginated audit log list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditLog'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+
+  /audit-logs/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Audit Logs]
+      summary: Get audit log entry by ID
+      description: "Permission required: `auth:permission:manage`"
+      responses:
+        '200':
+          description: Audit log entry details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/AuditLog'
+        '404':
+          $ref: '#/components/responses/NotFound'

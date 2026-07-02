@@ -1,0 +1,64 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "owners": "Kelola Owner",
+    "properties": "Kelola Properti",
+    "permissions": "Manajemen Permission",
+    "subscriptions": "Subscription & Billing",
+    "reports": "Laporan Platform",
+    "auditLogs": "Log Aktivitas",
+    "settings": "Pengaturan",
+    "logout": "Keluar"
+  },
+  "auth": {
+    "login": "Masuk",
+    "logout": "Keluar",
+    "email": "Email",
+    "password": "Password",
+    "forgotPassword": "Lupa password?",
+    "resetPassword": "Reset Password",
+    "welcome": "Selamat datang kembali",
+    "subtitle": "Masuk ke akun Kosanku Anda"
+  },
+  "common": {
+    "save": "Simpan",
+    "cancel": "Batal",
+    "delete": "Hapus",
+    "edit": "Edit",
+    "add": "Tambah",
+    "search": "Cari...",
+    "loading": "Memuat...",
+    "noData": "Tidak ada data",
+    "actions": "Aksi",
+    "status": "Status",
+    "active": "Aktif",
+    "inactive": "Nonaktif",
+    "suspended": "Suspend",
+    "confirm": "Konfirmasi",
+    "yes": "Ya",
+    "no": "Tidak",
+    "back": "Kembali",
+    "detail": "Detail",
+    "create": "Buat Baru"
+  },
+  "owner": {
+    "title": "Daftar Owner",
+    "create": "Buat Owner Baru",
+    "name": "Nama Lengkap",
+    "email": "Email",
+    "phone": "No. Telepon",
+    "suspend": "Suspend",
+    "activate": "Aktifkan",
+    "deleteConfirm": "Hapus akun Owner ini? Data tidak bisa dipulihkan."
+  },
+  "subscription": {
+    "title": "Subscription & Billing",
+    "plan": "Paket",
+    "cycle": "Siklus",
+    "monthly": "Bulanan",
+    "yearly": "Tahunan",
+    "amount": "Tagihan",
+    "status": "Status",
+    "periodEnd": "Berakhir"
+  }
+}

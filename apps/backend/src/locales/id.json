@@ -1,0 +1,108 @@
+{
+  "auth": {
+    "login_success": "Login berhasil.",
+    "logout_success": "Logout berhasil.",
+    "account_not_found": "Akun tidak ditemukan.",
+    "account_inactive": "Akun belum diaktifkan. Hubungi administrator.",
+    "account_suspended": "Akun Anda disuspend. Hubungi Aplika Bisnis.",
+    "invalid_credentials": "Email atau password salah.",
+    "token_expired": "Token sudah kadaluarsa. Silakan login kembali.",
+    "token_invalid": "Token tidak valid.",
+    "token_reuse": "Sesi tidak valid. Silakan login kembali.",
+    "password_reset_sent": "Jika email terdaftar, link reset password telah dikirim.",
+    "password_reset_success": "Password berhasil diubah. Silakan login kembali.",
+    "password_reset_token_invalid": "Link reset password sudah tidak valid atau kadaluarsa."
+  },
+  "user": {
+    "owner_created": "Akun Owner berhasil dibuat.",
+    "security_created": "Akun Security berhasil dibuat.",
+    "user_updated": "Data berhasil diperbarui.",
+    "user_deleted": "Akun berhasil dihapus.",
+    "user_suspended": "Akun berhasil disuspend.",
+    "user_activated": "Akun berhasil diaktifkan.",
+    "permission_updated": "Permission berhasil diperbarui.",
+    "email_exists": "Email sudah terdaftar. Gunakan email lain."
+  },
+  "property": {
+    "created": "Properti berhasil dibuat.",
+    "updated": "Properti berhasil diperbarui.",
+    "deleted": "Properti berhasil dihapus.",
+    "not_found": "Properti tidak ditemukan.",
+    "photo_uploaded": "Foto berhasil diunggah.",
+    "photo_deleted": "Foto berhasil dihapus.",
+    "photo_limit": "Maksimal 10 foto per properti.",
+    "settings_updated": "Pengaturan properti berhasil diperbarui."
+  },
+  "room": {
+    "created": "Kamar berhasil dibuat.",
+    "updated": "Kamar berhasil diperbarui.",
+    "deleted": "Kamar berhasil dihapus.",
+    "not_found": "Kamar tidak ditemukan.",
+    "room_full": "Kamar sudah penuh.",
+    "photo_uploaded": "Foto kamar berhasil diunggah.",
+    "photo_limit": "Maksimal 5 foto per kamar."
+  },
+  "tenant": {
+    "created": "Penghuni berhasil ditambahkan.",
+    "updated": "Data penghuni berhasil diperbarui.",
+    "deleted": "Penghuni berhasil dihapus.",
+    "not_found": "Penghuni tidak ditemukan.",
+    "checkin_success": "Check-in berhasil diproses.",
+    "checkout_success": "Check-out berhasil diproses.",
+    "blacklisted_warning": "Peringatan: Penghuni ini pernah diblacklist.",
+    "blacklist_success": "Penghuni berhasil diblacklist.",
+    "blacklist_removed": "Penghuni berhasil dihapus dari daftar blacklist."
+  },
+  "payment": {
+    "invoice_generated": "Invoice berhasil dibuat.",
+    "invoice_cancelled": "Invoice berhasil dibatalkan.",
+    "payment_initiated": "Pembayaran QRIS berhasil diinisiasi.",
+    "payment_confirmed": "Pembayaran berhasil dikonfirmasi.",
+    "invoice_not_found": "Invoice tidak ditemukan.",
+    "invoice_already_paid": "Invoice sudah lunas.",
+    "deposit_recorded": "Deposit berhasil dicatat.",
+    "deposit_returned": "Deposit berhasil dikembalikan."
+  },
+  "expense": {
+    "category_created": "Kategori pengeluaran berhasil dibuat.",
+    "category_updated": "Kategori berhasil diperbarui.",
+    "category_deleted": "Kategori berhasil dihapus.",
+    "created": "Pengeluaran berhasil dicatat.",
+    "updated": "Pengeluaran berhasil diperbarui.",
+    "deleted": "Pengeluaran berhasil dihapus."
+  },
+  "notification": {
+    "broadcast_sent": "Broadcast berhasil dikirim.",
+    "marked_read": "Notifikasi ditandai sudah dibaca.",
+    "all_marked_read": "Semua notifikasi ditandai sudah dibaca."
+  },
+  "package": {
+    "created": "Paket berhasil dicatat.",
+    "updated": "Status paket berhasil diperbarui.",
+    "picked_up": "Paket ditandai sudah diambil.",
+    "not_found": "Paket tidak ditemukan."
+  },
+  "visitor": {
+    "created": "Tamu berhasil dicatat.",
+    "checked_out": "Waktu keluar tamu berhasil dicatat.",
+    "deleted": "Log tamu berhasil dihapus."
+  },
+  "subscription": {
+    "plan_created": "Paket berhasil dibuat.",
+    "plan_updated": "Paket berhasil diperbarui.",
+    "payment_initiated": "Pembayaran subscription berhasil diinisiasi.",
+    "owner_suspended": "Owner berhasil disuspend.",
+    "owner_activated": "Owner berhasil diaktifkan kembali."
+  },
+  "review": {
+    "created": "Review berhasil dikirim. Terima kasih!",
+    "deleted": "Review berhasil dihapus.",
+    "visibility_updated": "Visibilitas review berhasil diperbarui."
+  },
+  "general": {
+    "forbidden": "Anda tidak memiliki izin untuk melakukan aksi ini.",
+    "not_found": "Data tidak ditemukan.",
+    "server_error": "Terjadi kesalahan pada server. Coba lagi nanti.",
+    "validation_error": "Validasi gagal. Periksa kembali data yang Anda masukkan."
+  }
+}

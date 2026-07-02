@@ -1,0 +1,64 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "owners": "Manage Owners",
+    "properties": "Manage Properties",
+    "permissions": "Permission Management",
+    "subscriptions": "Subscription & Billing",
+    "reports": "Platform Reports",
+    "auditLogs": "Activity Log",
+    "settings": "Settings",
+    "logout": "Logout"
+  },
+  "auth": {
+    "login": "Sign In",
+    "logout": "Logout",
+    "email": "Email",
+    "password": "Password",
+    "forgotPassword": "Forgot password?",
+    "resetPassword": "Reset Password",
+    "welcome": "Welcome back",
+    "subtitle": "Sign in to your Kosanku account"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "add": "Add",
+    "search": "Search...",
+    "loading": "Loading...",
+    "noData": "No data available",
+    "actions": "Actions",
+    "status": "Status",
+    "active": "Active",
+    "inactive": "Inactive",
+    "suspended": "Suspended",
+    "confirm": "Confirm",
+    "yes": "Yes",
+    "no": "No",
+    "back": "Back",
+    "detail": "Detail",
+    "create": "Create New"
+  },
+  "owner": {
+    "title": "Owner List",
+    "create": "Create New Owner",
+    "name": "Full Name",
+    "email": "Email",
+    "phone": "Phone Number",
+    "suspend": "Suspend",
+    "activate": "Activate",
+    "deleteConfirm": "Delete this Owner account? This action cannot be undone."
+  },
+  "subscription": {
+    "title": "Subscription & Billing",
+    "plan": "Plan",
+    "cycle": "Cycle",
+    "monthly": "Monthly",
+    "yearly": "Yearly",
+    "amount": "Amount",
+    "status": "Status",
+    "periodEnd": "Period End"
+  }
+}
